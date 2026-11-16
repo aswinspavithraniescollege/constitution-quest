@@ -17,6 +17,7 @@ import { MockTestPlayer } from "@/components/mock-test-player";
 import { ResultsView } from "@/components/results-view";
 import { cleanupUserFirestore } from "@/lib/firestore";
 import { ChatView } from "@/components/realtime/chat-view";
+import { FloatingChat } from "@/components/realtime/floating-chat";
 import { RealtimeLeaderboard } from "@/components/realtime/realtime-leaderboard";
 import { StudentPreview } from "@/components/realtime/student-preview";
 import { DummyStudentPreview } from "@/components/realtime/dummy-student-preview";
@@ -162,6 +163,9 @@ export function AdminDashboard({ user, onLogout }: { user: any; onLogout: () => 
         {tab === "mock-tests" && <MockTestPlayer user={user} onExit={() => setTab("overview")} />}
         {tab === "results" && <ResultsView user={user} apiBase="/api/admin/results" onExit={() => setTab("overview")} />}
       </main>
+
+      {/* Floating Chat — available on every tab, no need to switch to Chat tab */}
+      <FloatingChat user={user} />
 
       {/* Student Preview overlay */}
       {showStudentPreview && (
@@ -1044,11 +1048,10 @@ function ChatTab({ user, colleges, isMainAdmin, isSubAdmin }: any) {
         </div>
       </div>
 
-      {/* The chat view itself — dark background to match chat panel theme */}
-      <div className="rounded-2xl p-5" style={{ backgroundColor: "#0f172a", backgroundImage: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)" }}>
-        <h3 className="font-bold mb-3 flex items-center gap-2 text-white"><MessageCircle className="w-4 h-4 text-cyan-400" /> Chat</h3>
-        <ChatView user={user} />
-      </div>
+      {/* The chat view itself is now a floating icon (FAB) available on every
+          tab — no need to render it inline here. The toggles above control
+          which chats are visible; the FAB at the bottom-right lets you
+          actually chat from anywhere in the admin dashboard. */}
     </div>
   );
 }

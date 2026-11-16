@@ -13,6 +13,7 @@ import { MockTestPlayer } from "@/components/mock-test-player";
 import { ResultsView } from "@/components/results-view";
 import { cleanupUserFirestore } from "@/lib/firestore";
 import { ChatView } from "@/components/realtime/chat-view";
+import { FloatingChat } from "@/components/realtime/floating-chat";
 import { StudentPreview } from "@/components/realtime/student-preview";
 
 export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () => void }) {
@@ -167,13 +168,6 @@ export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () =>
               <Eye className="w-4 h-4" /> <span className="hidden sm:inline">Student Preview</span>
             </button>
             <button
-              onClick={() => setShowChat(true)}
-              className="px-3 py-2 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-700 text-sm font-bold flex items-center gap-2"
-              title="Chat"
-            >
-              <MessageCircle className="w-4 h-4" /> <span className="hidden sm:inline">Chat</span>
-            </button>
-            <button
               onClick={load}
               className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 text-sm font-bold flex items-center gap-2"
               title="Refresh student list"
@@ -285,18 +279,9 @@ export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () =>
         </div>
       )}
 
-      {/* Chat (full screen overlay) — dark background to match chat panel theme */}
-      {showChat && (
-        <div className="fixed inset-0 z-50 overflow-y-auto" style={{ backgroundColor: "#0f172a", backgroundImage: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)" }}>
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
-            <div className="flex items-center justify-between mb-4">
-              <h1 className="text-2xl font-black flex items-center gap-2 text-white"><MessageCircle className="w-6 h-6 text-cyan-400" /> Chat</h1>
-              <button onClick={() => setShowChat(false)} className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm">Close</button>
-            </div>
-            <ChatView user={user} />
-          </div>
-        </div>
-      )}
+      {/* Chat is now a floating icon (FAB) available everywhere — no need
+          for the full-screen overlay. The FloatingChat component at the
+          bottom renders the FAB and the collapsible panel. */}
 
       {/* Profile Edit Modal */}
       <AnimatePresence>
@@ -320,6 +305,9 @@ export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () =>
           />
         )}
       </AnimatePresence>
+
+      {/* Floating Chat — available everywhere in the mentor dashboard */}
+      <FloatingChat user={user} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
 import { RealtimeLeaderboard } from "@/components/realtime/realtime-leaderboard";
 import { DiscussionForum } from "@/components/realtime/discussion-forum";
 import { ChatView } from "@/components/realtime/chat-view";
+import { FloatingChat } from "@/components/realtime/floating-chat";
 import { AnnouncementsDisplay } from "@/components/realtime/announcements";
 import { QuestionNotePanel, BookmarksView } from "@/components/realtime/notes-bookmarks";
 import { LiveMockRankings } from "@/components/realtime/live-mock-rankings";
@@ -134,7 +135,6 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
     { key: "practice-list", label: "Practice", icon: Brain, color: "from-blue-500 to-cyan-500" },
     { key: "mock-list", label: "Mock Tests", icon: Target, color: "from-amber-500 to-orange-500" },
     ...(isGuest ? [] : [{ key: "leaderboard" as View, label: "Leaderboard", icon: Crown, color: "from-yellow-500 to-amber-500" }]),
-    ...(isGuest ? [] : [{ key: "chat" as View, label: "Chat", icon: MessageCircle, color: "from-cyan-500 to-teal-500" }]),
     ...(isGuest ? [] : [{ key: "forum" as View, label: "Forum", icon: MessageCircle, color: "from-cyan-500 to-blue-500" }]),
     { key: "bookmarks", label: "Notes", icon: Bookmark, color: "from-amber-500 to-yellow-500" },
     { key: "badges", label: "Badges", icon: Award, color: "from-green-500 to-emerald-500" },
@@ -226,7 +226,6 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
               {view === "history" && dash && <HistoryView dash={dash} />}
               {view === "profile" && <ProfileView user={user} onUpdated={loadDash} />}
               {view === "forum" && <DiscussionForum user={user} />}
-              {view === "chat" && <ChatView user={user} />}
               {view === "bookmarks" && <BookmarksView user={user} />}
             </motion.div>
           </AnimatePresence>
@@ -236,6 +235,9 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
       <footer className="text-center py-4 text-[11px] text-white/30 border-t border-white/5">
         Constitution Quest • Gamified Learning Platform • IES College of Engineering
       </footer>
+
+      {/* Floating Chat — available on every view, no need to switch to a Chat tab */}
+      <FloatingChat user={user} />
     </div>
   );
 }
