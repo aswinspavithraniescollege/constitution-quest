@@ -105,15 +105,18 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
 
   useEffect(() => { loadDash(); }, [loadDash]);
 
-  // Heartbeat: log activity every 60 seconds
+  // Heartbeat: log activity every 90 seconds (was 60s).
+  // Skips when the document is hidden — background tabs shouldn't count as
+  // "active session" and shouldn't burn mobile data.
   useEffect(() => {
     const interval = setInterval(() => {
+      if (document.hidden) return;
       fetch("/api/student/activity", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "heartbeat", details: "active_session", durationSec: 60 }),
+        body: JSON.stringify({ action: "heartbeat", details: "active_session", durationSec: 90 }),
       }).catch(() => {});
-    }, 60000);
+    }, 90000);
     return () => clearInterval(interval);
   }, []);
 

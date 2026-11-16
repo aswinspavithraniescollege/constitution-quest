@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, memo, useMemo } from "react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -195,11 +195,14 @@ function OverviewTab({ isMainAdmin, user }: { isMainAdmin: boolean; user: any })
 
   useEffect(() => { load(); }, [load]);
 
-  // Auto-refresh every 15 seconds
+  // Auto-refresh every 30 seconds (was 15s — too aggressive and caused lag).
+  // Skips the fetch when the document is hidden so background tabs don't poll.
+  // The visibilitychange handler below fires an immediate refresh on focus return.
   useEffect(() => {
     const interval = setInterval(() => {
+      if (document.hidden) return;
       load();
-    }, 15000);
+    }, 30000);
     return () => clearInterval(interval);
   }, [load]);
 

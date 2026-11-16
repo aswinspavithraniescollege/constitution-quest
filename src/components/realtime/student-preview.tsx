@@ -73,10 +73,14 @@ export function StudentPreview({ user, onClose }: { user: any; onClose: () => vo
     })();
   }, [refreshSettings]);
 
-  // Auto-refresh settings every 5 seconds so the preview stays in sync
-  // with any toggle changes made by the mentor/admin
+  // Auto-refresh settings every 15 seconds so the preview stays in sync
+  // with any toggle changes made by the mentor/admin. (Was 5s — caused lag
+  // and excessive Firestore reads. Skips when the document is hidden.)
   useEffect(() => {
-    const interval = setInterval(() => { refreshSettings(); }, 5000);
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      refreshSettings();
+    }, 15000);
     return () => clearInterval(interval);
   }, [refreshSettings]);
 
@@ -126,7 +130,7 @@ export function StudentPreview({ user, onClose }: { user: any; onClose: () => vo
         <div className="flex items-center gap-2">
           <Eye className="w-4 h-4 text-amber-400" />
           <span className="font-bold text-amber-200 text-sm">STUDENT PREVIEW MODE</span>
-          <span className="text-[10px] text-amber-300/60 hidden sm:inline">· Practice & Mock Tests work · Chat is read-only · Auto-refreshes every 5s</span>
+          <span className="text-[10px] text-amber-300/60 hidden sm:inline">· Practice & Mock Tests work · Chat is read-only · Auto-refreshes every 15s</span>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => { refreshSettings(); toast.success("Preview refreshed"); }} className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1" title="Refresh preview settings">
