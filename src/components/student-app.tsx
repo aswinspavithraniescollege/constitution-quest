@@ -9,7 +9,7 @@ import {
   CheckCircle2, XCircle, ChevronRight, Home, Brain, Crown, Medal,
   Calendar, TrendingUp, Clock, Sparkles, RefreshCw, AlertTriangle, Lightbulb,
   User as UserIcon, Pencil, X, Mail, Phone, Hash, Shield, Save, MessageCircle, Bookmark,
-  Trash2, EyeOff
+  Trash2, EyeOff, GraduationCap
 } from "lucide-react";
 import { RealtimeLeaderboard } from "@/components/realtime/realtime-leaderboard";
 import { DiscussionForum } from "@/components/realtime/discussion-forum";
@@ -21,7 +21,7 @@ import { LiveMockRankings } from "@/components/realtime/live-mock-rankings";
 import { syncLeaderboardClient, addActivityClient, syncMockRankingClient, cleanupUserFirestore, syncUserProfile } from "@/lib/firestore";
 import { auth as firebaseAuth, updatePassword as firebaseUpdatePassword } from "@/lib/firebase";
 
-type View = "home" | "practice-list" | "practice-play" | "mock-list" | "mock-play" | "mock-result" | "leaderboard" | "badges" | "history" | "profile" | "forum" | "bookmarks" | "chat";
+type View = "home" | "practice-list" | "practice-play" | "mock-list" | "mock-play" | "mock-result" | "nptel-mock" | "leaderboard" | "badges" | "history" | "profile" | "forum" | "bookmarks" | "chat";
 
 export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void }) {
   const [view, setView] = useState<View>("home");
@@ -134,6 +134,7 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
     { key: "home", label: "Home", icon: Home, color: "from-purple-500 to-pink-500" },
     { key: "practice-list", label: "Practice", icon: Brain, color: "from-blue-500 to-cyan-500" },
     { key: "mock-list", label: "Mock Tests", icon: Target, color: "from-amber-500 to-orange-500" },
+    { key: "nptel-mock", label: "NPTEL MOCK (100)", icon: GraduationCap, color: "from-indigo-500 to-purple-500" },
     ...(isGuest ? [] : [{ key: "leaderboard" as View, label: "Leaderboard", icon: Crown, color: "from-yellow-500 to-amber-500" }]),
     ...(isGuest ? [] : [{ key: "forum" as View, label: "Forum", icon: MessageCircle, color: "from-cyan-500 to-blue-500" }]),
     { key: "bookmarks", label: "Notes", icon: Bookmark, color: "from-amber-500 to-yellow-500" },
@@ -220,6 +221,9 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
               )}
               {view === "mock-result" && mockResult && (
                 <MockResultView result={mockResult} onExit={() => { setView("mock-list"); setMockResult(null); }} onHome={() => { setView("home"); setMockResult(null); }} />
+              )}
+              {view === "nptel-mock" && (
+                <NptelMockView user={user} onComplete={(r) => { setMockResult(r); setView("mock-result"); loadDash(); }} onExit={() => setView("home")} />
               )}
               {view === "leaderboard" && <RealtimeLeaderboard user={user} />}
               {view === "badges" && dash && <BadgesView dash={dash} />}
@@ -524,6 +528,11 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [streakCount, setStreakCount] = useState(0);
   const [sessionStats, setSessionStats] = useState({ correct: 0, wrong: 0 });
+  // Per-question answered state: { [idx]: { selected, result } }
+  // Lets students jump back to any question and see their previous answer + result.
+  const [answered, setAnswered] = useState<Record<number, { selected: string; result: any }>>({});
+  // Sidebar toggle on mobile
+  const [showSidebar, setShowSidebar] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -549,6 +558,8 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
       });
       const data = await res.json();
       setResult(data);
+      // Store the answered question so the student can revisit it later
+      setAnswered(prev => ({ ...prev, [idx]: { selected: option, result: data } }));
       if (data.isCorrect) {
         setStreakCount(s => s + 1);
         setSessionStats(s => ({ ...s, correct: s.correct + 1 }));
@@ -579,7 +590,7 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
           addActivityClient({
             userId: user.id, userName: user.name, userRole: "STUDENT",
             action: "practice_answer",
-            details: `${isCorrect ? "✓" : "✗"} Week ${week.number} question`,
+            details: `${data.isCorrect ? "✓" : "✗"} Week ${week.number} question`,
             collegeCode: user.college?.code, collegeName: user.college?.name,
           }).catch(() => {});
         }
@@ -599,9 +610,23 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
       toast.success(`Session complete! ${sessionStats.correct}/${questions.length} correct`);
       return;
     }
-    setIdx(i => i + 1);
-    setSelected(null);
-    setResult(null);
+    jumpTo(idx + 1);
+  }
+
+  // Jump to any question by index. Restores the previous answer + result
+  // if the student already answered it, so they can review.
+  function jumpTo(targetIdx: number) {
+    if (targetIdx < 0 || targetIdx >= questions.length) return;
+    setIdx(targetIdx);
+    const prev = answered[targetIdx];
+    if (prev) {
+      setSelected(prev.selected);
+      setResult(prev.result);
+    } else {
+      setSelected(null);
+      setResult(null);
+    }
+    setShowSidebar(false);
   }
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-purple-400" /></div>;
@@ -615,7 +640,60 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
   ];
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-4">
+      {/* Question Selector Sidebar */}
+      <aside className="lg:w-56 shrink-0 order-first lg:order-last">
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-3 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-bold text-white/60 uppercase tracking-wider">Questions</h3>
+            <button onClick={() => setShowSidebar(s => !s)} className="lg:hidden text-white/40 hover:text-white text-xs">
+              {showSidebar ? "Hide" : "Show"}
+            </button>
+          </div>
+          {/* Stats: answered / remaining */}
+          <div className="flex gap-2 mb-3 text-[10px]">
+            <span className="flex-1 text-center py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+              {Object.keys(answered).filter(i => answered[+i]?.result?.isCorrect).length} correct
+            </span>
+            <span className="flex-1 text-center py-1 rounded bg-red-500/20 text-red-300 font-bold">
+              {Object.keys(answered).filter(i => !answered[+i]?.result?.isCorrect).length} wrong
+            </span>
+            <span className="flex-1 text-center py-1 rounded bg-white/10 text-white/50 font-bold">
+              {questions.length - Object.keys(answered).length} left
+            </span>
+          </div>
+          {/* Question grid */}
+          <div className={`grid grid-cols-6 lg:grid-cols-5 gap-1.5 max-h-48 lg:max-h-[60vh] overflow-y-auto cq-scroll ${showSidebar ? "" : "hidden lg:grid"}`}>
+            {questions.map((qq, i) => {
+              const ans = answered[i];
+              const isCurrent = i === idx;
+              const isCorrect = ans?.result?.isCorrect === true;
+              const isWrong = ans && !isCorrect;
+              return (
+                <button
+                  key={qq.id}
+                  onClick={() => jumpTo(i)}
+                  title={`Question ${i + 1}${ans ? (isCorrect ? " - correct" : " - wrong") : " - not attempted"}`}
+                  className={`aspect-square rounded-lg text-[10px] font-bold flex items-center justify-center transition border-2 ${
+                    isCurrent
+                      ? "border-purple-400 ring-2 ring-purple-400/30 scale-110"
+                      : "border-transparent"
+                  } ${
+                    isCorrect ? "bg-emerald-500/30 text-emerald-200" :
+                    isWrong ? "bg-red-500/30 text-red-200" :
+                    "bg-white/5 text-white/50 hover:bg-white/10"
+                  }`}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main question area */}
+      <div className="flex-1 min-w-0 max-w-3xl">
       <div className="flex items-center justify-between mb-4">
         <button onClick={onExit} className="text-white/60 hover:text-white text-sm flex items-center gap-1">
           ← Back to weeks
@@ -757,6 +835,7 @@ function PracticePlayView({ user, week, onExit, onLevelUp }: any) {
         <span>✓ {sessionStats.correct}</span>
         <span>✗ {sessionStats.wrong}</span>
       </div>
+      </div>
     </div>
   );
 }
@@ -835,6 +914,9 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  // Track which question is currently in view (for the question selector sidebar)
+  const [currentQ, setCurrentQ] = useState(0);
+  const [showSidebar, setShowSidebar] = useState(false);
   const [timeLeft, setTimeLeft] = useState(mockTest.durationMin * 60);
   const startTimeRef = useRef<number>(Date.now());
 
@@ -916,6 +998,16 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
   const answeredCount = Object.keys(answers).length;
   const allAnswered = answeredCount === questions.length;
 
+  // Scroll to a specific question when clicked in the sidebar
+  function jumpToQuestion(i: number) {
+    setCurrentQ(i);
+    const el = document.getElementById(`mock-q-${i}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    setShowSidebar(false);
+  }
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-amber-400" /></div>;
 
   const mins = Math.floor(timeLeft / 60);
@@ -923,7 +1015,53 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
   const timeColor = timeLeft < 60 ? "text-red-400" : timeLeft < 180 ? "text-amber-400" : "text-white";
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-4">
+      {/* Question Selector Sidebar */}
+      <aside className="lg:w-56 shrink-0">
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-3 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-bold text-white/60 uppercase tracking-wider">Questions</h3>
+            <button onClick={() => setShowSidebar(s => !s)} className="lg:hidden text-white/40 hover:text-white text-xs">
+              {showSidebar ? "Hide" : "Show"}
+            </button>
+          </div>
+          {/* Stats */}
+          <div className="flex gap-2 mb-3 text-[10px]">
+            <span className="flex-1 text-center py-1 rounded bg-amber-500/20 text-amber-300 font-bold">
+              {answeredCount} done
+            </span>
+            <span className="flex-1 text-center py-1 rounded bg-white/10 text-white/50 font-bold">
+              {questions.length - answeredCount} left
+            </span>
+          </div>
+          {/* Question grid */}
+          <div className={`grid grid-cols-6 lg:grid-cols-5 gap-1.5 max-h-48 lg:max-h-[60vh] overflow-y-auto cq-scroll ${showSidebar ? "" : "hidden lg:grid"}`}>
+            {questions.map((qq, i) => {
+              const isAnswered = !!answers[qq.id];
+              const isCurrent = i === currentQ;
+              return (
+                <button
+                  key={qq.id}
+                  onClick={() => jumpToQuestion(i)}
+                  title={`Question ${i + 1}${isAnswered ? " - answered" : " - not answered"}`}
+                  className={`aspect-square rounded-lg text-[10px] font-bold flex items-center justify-center transition border-2 ${
+                    isCurrent
+                      ? "border-amber-400 ring-2 ring-amber-400/30 scale-110"
+                      : "border-transparent"
+                  } ${
+                    isAnswered ? "bg-amber-500/30 text-amber-200" : "bg-white/5 text-white/50 hover:bg-white/10"
+                  }`}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main question area */}
+      <div className="flex-1 min-w-0 max-w-4xl">
       {/* Header */}
       <div className="sticky top-16 z-30 -mx-3 sm:mx-0 mb-4 px-3 sm:px-0">
         <div className="bg-slate-900/80 backdrop-blur-xl border border-amber-400/30 rounded-2xl p-3 sm:p-4 flex items-center justify-between">
@@ -941,7 +1079,7 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
               disabled={submitting}
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 font-bold text-sm hover:scale-105 transition disabled:opacity-50"
             >
-              {submitting ? "Submitting..." : "Submit"}
+              {submitting ? "Submitting..." : "Complete Exam"}
             </button>
           </div>
         </div>
@@ -957,7 +1095,7 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
         {questions.map((q, i) => {
           const sel = answers[q.id];
           return (
-            <div key={q.id} className="rounded-2xl bg-white/5 border border-white/10 p-5">
+            <div key={q.id} id={`mock-q-${i}`} className="rounded-2xl bg-white/5 border border-white/10 p-5 scroll-mt-32">
               <div className="flex items-start gap-3 mb-3">
                 <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-sm shrink-0 ${sel ? "bg-amber-500 text-white" : "bg-white/10 text-white/60"}`}>{i + 1}</div>
                 <p className="text-sm sm:text-base font-medium pt-1">{q.questionText}</p>
@@ -988,18 +1126,19 @@ function MockPlayView({ user, mockTest, onComplete, onExit }: any) {
         })}
       </div>
 
-      {/* Final submit */}
+      {/* Final submit — results only show after this button is pressed */}
       <div className="mt-6 sticky bottom-0 bg-slate-950/80 backdrop-blur-xl border-t border-white/10 py-3 -mx-3 px-3 sm:mx-0 sm:px-0 sm:border-0 sm:bg-transparent sm:flex sm:items-center sm:justify-between">
         <div className="text-sm text-white/60 mb-2 sm:mb-0">
-          {allAnswered ? "✅ All answered!" : `${questions.length - answeredCount} unanswered`}
+          {allAnswered ? "All answered — ready to submit!" : `${questions.length - answeredCount} unanswered`}
         </div>
         <button
           onClick={handleSubmit}
           disabled={submitting}
           className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 font-bold flex items-center justify-center gap-2 hover:scale-[1.02] transition disabled:opacity-50"
         >
-          {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Submitting...</> : <>🏁 Submit Test</>}
+          {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Submitting...</> : <>Complete Exam</>}
         </button>
+      </div>
       </div>
     </div>
   );
@@ -1098,6 +1237,302 @@ function MockResultView({ result, onExit, onHome }: any) {
         <button onClick={onHome} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-500 font-bold hover:scale-[1.02] transition">
           Go Home
         </button>
+      </div>
+    </div>
+  );
+}
+
+// ============== NPTEL MOCK (100) ==============
+// Full-length NPTEL-style exam: 100 random questions from all weeks.
+// Questions are reshuffled every attempt. 60-minute timer.
+// Shows one question at a time with a question selector sidebar.
+// Results only appear after pressing "Complete Exam".
+function NptelMockView({ user, onComplete, onExit }: any) {
+  const [questions, setQuestions] = useState<any[]>([]);
+  const [questionIds, setQuestionIds] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(60 * 60); // 60 minutes
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [started, setStarted] = useState(false);
+  const startTimeRef = useRef<number>(Date.now());
+
+  // Fetch 100 random questions on mount
+  useEffect(() => {
+    if (!started) return;
+    (async () => {
+      try {
+        const res = await fetch("/api/student/nptel-mock");
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Failed to load NPTEL mock.");
+          return;
+        }
+        setQuestions(data.questions || []);
+        setQuestionIds(data.questionIds || []);
+      } catch (e) {
+        setError("Network error. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [started]);
+
+  // Timer — starts when questions are loaded
+  useEffect(() => {
+    if (loading || !started) return;
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      setTimeLeft(t => {
+        if (t <= 1) {
+          clearInterval(interval);
+          handleSubmit();
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [loading, started]);
+
+  async function handleSubmit() {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const timeTakenSec = Math.round((Date.now() - startTimeRef.current) / 1000);
+      const res = await fetch("/api/student/nptel-mock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers, timeTakenSec, questionIds }),
+      });
+      const data = await res.json();
+      if (data.userStats) {
+        syncLeaderboardClient({
+          id: user.id, name: user.name, username: user.username,
+          xp: data.userStats.xp, level: data.userStats.level, streak: data.userStats.streak,
+          collegeCode: user.college?.code, collegeName: user.college?.name,
+        }).catch(() => {});
+        addActivityClient({
+          userId: user.id, userName: user.name, userRole: "STUDENT",
+          action: "nptel_mock_complete",
+          details: `NPTEL MOCK (100): ${data.score}/${data.total}`,
+          collegeCode: user.college?.code, collegeName: user.college?.name,
+        }).catch(() => {});
+      }
+      onComplete(data);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Start screen — shows instructions before the exam begins
+  if (!started) {
+    return (
+      <div className="max-w-2xl mx-auto text-center py-12">
+        <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mx-auto mb-6 cq-glow">
+          <GraduationCap className="w-10 h-10 text-white" />
+        </div>
+        <h2 className="text-3xl font-black mb-3 bg-gradient-to-r from-indigo-300 to-purple-300 bg-clip-text text-transparent">
+          NPTEL MOCK (100)
+        </h2>
+        <p className="text-white/60 text-sm mb-8 max-w-md mx-auto">
+          Full-length NPTEL-style exam simulation. 100 random questions pulled from all 8 weeks.
+          Questions are reshuffled every attempt — no two attempts are the same.
+        </p>
+        <div className="grid grid-cols-3 gap-3 mb-8 max-w-md mx-auto">
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
+            <div className="text-2xl font-black text-indigo-300">100</div>
+            <div className="text-xs text-white/50">Questions</div>
+          </div>
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
+            <div className="text-2xl font-black text-purple-300">60</div>
+            <div className="text-xs text-white/50">Minutes</div>
+          </div>
+          <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
+            <div className="text-2xl font-black text-pink-300">Random</div>
+            <div className="text-xs text-white/50">Each attempt</div>
+          </div>
+        </div>
+        <div className="flex gap-3 justify-center">
+          <button onClick={onExit} className="px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-white/60 hover:text-white text-sm font-bold">
+            Cancel
+          </button>
+          <button
+            onClick={() => { setStarted(true); startTimeRef.current = Date.now(); }}
+            className="px-8 py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 font-bold text-sm hover:scale-105 transition flex items-center gap-2"
+          >
+            <GraduationCap className="w-4 h-4" /> Start Exam
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) return (
+    <div className="flex flex-col items-center py-20">
+      <Loader2 className="w-8 h-8 animate-spin text-indigo-400 mb-3" />
+      <p className="text-white/50 text-sm">Shuffling 100 questions from all weeks...</p>
+    </div>
+  );
+  if (error) return (
+    <div className="text-center py-20">
+      <AlertTriangle className="w-10 h-10 text-red-400 mx-auto mb-3" />
+      <p className="text-white/60 mb-4">{error}</p>
+      <button onClick={onExit} className="px-5 py-2 rounded-xl bg-white/10 text-white text-sm font-bold">Back to Home</button>
+    </div>
+  );
+
+  const q = questions[currentIdx];
+  if (!q) return null;
+
+  const answeredCount = Object.keys(answers).length;
+  const mins = Math.floor(timeLeft / 60);
+  const secs = timeLeft % 60;
+  const timeColor = timeLeft < 300 ? "text-red-400" : timeLeft < 600 ? "text-amber-400" : "text-white";
+
+  const options = [
+    { key: "A", text: q.optionA },
+    { key: "B", text: q.optionB },
+    { key: "C", text: q.optionC },
+    { key: "D", text: q.optionD },
+  ];
+
+  return (
+    <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-4">
+      {/* Question Selector Sidebar */}
+      <aside className="lg:w-56 shrink-0">
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-3 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-xs font-bold text-white/60 uppercase tracking-wider">Questions</h3>
+            <button onClick={() => setShowSidebar(s => !s)} className="lg:hidden text-white/40 hover:text-white text-xs">
+              {showSidebar ? "Hide" : "Show"}
+            </button>
+          </div>
+          <div className="flex gap-2 mb-3 text-[10px]">
+            <span className="flex-1 text-center py-1 rounded bg-indigo-500/20 text-indigo-300 font-bold">
+              {answeredCount} done
+            </span>
+            <span className="flex-1 text-center py-1 rounded bg-white/10 text-white/50 font-bold">
+              {questions.length - answeredCount} left
+            </span>
+          </div>
+          <div className={`grid grid-cols-8 lg:grid-cols-5 gap-1 max-h-64 lg:max-h-[60vh] overflow-y-auto cq-scroll ${showSidebar ? "" : "hidden lg:grid"}`}>
+            {questions.map((qq, i) => {
+              const isAnswered = !!answers[qq.id];
+              const isCurrent = i === currentIdx;
+              return (
+                <button
+                  key={qq.id}
+                  onClick={() => { setCurrentIdx(i); setShowSidebar(false); }}
+                  title={`Question ${i + 1}${isAnswered ? " - answered" : ""}`}
+                  className={`aspect-square rounded text-[9px] font-bold flex items-center justify-center transition border ${
+                    isCurrent ? "border-indigo-400 ring-1 ring-indigo-400/30 scale-110" : "border-transparent"
+                  } ${isAnswered ? "bg-indigo-500/30 text-indigo-200" : "bg-white/5 text-white/50 hover:bg-white/10"}`}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main question area */}
+      <div className="flex-1 min-w-0 max-w-3xl">
+        {/* Header with timer */}
+        <div className="sticky top-16 z-30 -mx-3 sm:mx-0 mb-4 px-3 sm:px-0">
+          <div className="bg-slate-900/80 backdrop-blur-xl border border-indigo-400/30 rounded-2xl p-3 sm:p-4 flex items-center justify-between">
+            <div>
+              <div className="text-xs text-indigo-300 font-bold uppercase tracking-wider">NPTEL MOCK (100)</div>
+              <div className="text-xs text-white/50">Question {currentIdx + 1} of {questions.length} · {answeredCount} answered</div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className={`text-2xl font-black ${timeColor} flex items-center gap-1`}>
+                <Clock className="w-5 h-5" />
+                {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
+              </div>
+              <button
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 font-bold text-sm hover:scale-105 transition disabled:opacity-50"
+              >
+                {submitting ? "Submitting..." : "Complete Exam"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Current question */}
+        <div className="rounded-3xl bg-gradient-to-br from-white/[0.07] to-white/[0.02] border border-white/10 p-6 mb-4">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-xs uppercase tracking-wider text-indigo-300 font-bold">
+              Question {currentIdx + 1}
+            </span>
+            {q.weekNumber && <span className="text-xs text-white/40">· Week {q.weekNumber}</span>}
+            {q.difficulty && (
+              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                q.difficulty === "easy" ? "bg-green-500/20 text-green-300" :
+                q.difficulty === "medium" ? "bg-amber-500/20 text-amber-300" :
+                "bg-red-500/20 text-red-300"
+              }`}>{q.difficulty}</span>
+            )}
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold leading-snug mb-4">{q.questionText}</h2>
+          <div className="space-y-2">
+            {options.map(opt => {
+              const isSelected = answers[q.id] === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  onClick={() => setAnswers(a => ({ ...a, [q.id]: opt.key }))}
+                  className={`w-full text-left p-3 rounded-xl border-2 transition flex items-center gap-3 ${
+                    isSelected
+                      ? "bg-indigo-500/20 border-indigo-400 text-white"
+                      : "bg-white/5 border-white/10 hover:border-indigo-400/40 hover:bg-indigo-500/5"
+                  }`}
+                >
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm shrink-0 ${
+                    isSelected ? "bg-indigo-500 text-white" : "bg-white/10 text-white/60"
+                  }`}>{opt.key}</span>
+                  <span className="text-sm flex-1">{opt.text}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
+            disabled={currentIdx === 0}
+            className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white/60 hover:text-white text-sm font-bold disabled:opacity-30"
+          >
+            ← Previous
+          </button>
+          <div className="text-xs text-white/40">
+            {currentIdx + 1} / {questions.length}
+          </div>
+          {currentIdx + 1 < questions.length ? (
+            <button
+              onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))}
+              className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white/60 hover:text-white text-sm font-bold"
+            >
+              Next →
+            </button>
+          ) : (
+            <button
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="px-6 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 font-bold text-sm hover:scale-105 transition disabled:opacity-50"
+            >
+              {submitting ? "Submitting..." : "Complete Exam"}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
