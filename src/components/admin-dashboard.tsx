@@ -18,6 +18,7 @@ import { ResultsView } from "@/components/results-view";
 import { cleanupUserFirestore } from "@/lib/firestore";
 import { ChatView } from "@/components/realtime/chat-view";
 import { FloatingChat } from "@/components/realtime/floating-chat";
+import { AdBar } from "@/components/ads/ad-bar";
 import { RealtimeLeaderboard } from "@/components/realtime/realtime-leaderboard";
 import { StudentPreview } from "@/components/realtime/student-preview";
 import { DummyStudentPreview } from "@/components/realtime/dummy-student-preview";
@@ -162,6 +163,9 @@ export function AdminDashboard({ user, onLogout }: { user: any; onLogout: () => 
         {tab === "exports" && <ExportsTab collegeId={selectedCollegeId} />}
         {tab === "mock-tests" && <MockTestPlayer user={user} onExit={() => setTab("overview")} />}
         {tab === "results" && <ResultsView user={user} apiBase="/api/admin/results" onExit={() => setTab("overview")} />}
+
+        {/* Ad banner at the bottom of admin content — non-sticky, doesn't overlap with floating chat */}
+        <AdBar variant="bottom" />
       </main>
 
       {/* Floating Chat — available on every tab, no need to switch to Chat tab */}

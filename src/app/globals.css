@@ -229,4 +229,30 @@
       linear-gradient(90deg, rgba(168,85,247,0.08) 1px, transparent 1px);
     background-size: 32px 32px;
   }
+
+  /* ============================================================
+     PERFORMANCE OPTIMIZATIONS — invisible to users, reduces lag
+     ============================================================ */
+
+  /* backdrop-blur is GPU-expensive. 'contain' tells the browser the
+     element's rendering is self-contained, so it can skip recomputing
+     the blur for sibling elements. No visual change. */
+  [class*="backdrop-blur"] {
+    contain: layout style paint;
+  }
+
+  /* Ad containers are fully isolated — their rendering never affects
+     the rest of the page. Prevents ad reflows from causing layout shift. */
+  .ad-container {
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 90px;
+  }
+
+  /* Long scrollable lists skip rendering off-screen items. Applied via
+     the cq-cv-auto utility class on question lists, student lists, etc. */
+  .cq-cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 500px;
+  }
 }

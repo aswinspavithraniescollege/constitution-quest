@@ -14,6 +14,7 @@ import { ResultsView } from "@/components/results-view";
 import { cleanupUserFirestore } from "@/lib/firestore";
 import { ChatView } from "@/components/realtime/chat-view";
 import { FloatingChat } from "@/components/realtime/floating-chat";
+import { AdBar } from "@/components/ads/ad-bar";
 import { StudentPreview } from "@/components/realtime/student-preview";
 
 export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () => void }) {
@@ -305,6 +306,9 @@ export function MentorDashboard({ user, onLogout }: { user: any; onLogout: () =>
           />
         )}
       </AnimatePresence>
+
+      {/* Ad banner at the bottom of mentor content */}
+      <AdBar variant="bottom" />
 
       {/* Floating Chat — available everywhere in the mentor dashboard */}
       <FloatingChat user={user} />

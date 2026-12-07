@@ -15,6 +15,8 @@ import { RealtimeLeaderboard } from "@/components/realtime/realtime-leaderboard"
 import { DiscussionForum } from "@/components/realtime/discussion-forum";
 import { ChatView } from "@/components/realtime/chat-view";
 import { FloatingChat } from "@/components/realtime/floating-chat";
+import { AdBar, AdRectangle } from "@/components/ads/ad-bar";
+import { AdsterraNative } from "@/components/ads/adsterra-native";
 import { AnnouncementsDisplay } from "@/components/realtime/announcements";
 import { QuestionNotePanel, BookmarksView } from "@/components/realtime/notes-bookmarks";
 import { LiveMockRankings } from "@/components/realtime/live-mock-rankings";
@@ -193,6 +195,8 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
       </div>
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 pb-20 pt-4">
+        {/* Ad banner at the top — hidden during practice/mock tests to avoid disturbance */}
+        {!["practice-play", "mock-play", "nptel-mock"].includes(view) && <AdBar variant="top" />}
         {loadingDash && view === "home" ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
@@ -231,6 +235,20 @@ export function StudentApp({ user, onLogout }: { user: any; onLogout: () => void
               {view === "profile" && <ProfileView user={user} onUpdated={loadDash} />}
               {view === "forum" && <DiscussionForum user={user} />}
               {view === "bookmarks" && <BookmarksView user={user} />}
+
+              {/* Native ad at the bottom of home view — non-intrusive, blends with content */}
+              {view === "home" && (
+                <div className="mt-6">
+                  <AdsterraNative />
+                </div>
+              )}
+
+              {/* Rectangle ad on list views — between content and footer */}
+              {(view === "practice-list" || view === "mock-list" || view === "leaderboard" || view === "history") && (
+                <div className="mt-6">
+                  <AdRectangle />
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
         )}
